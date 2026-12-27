@@ -33,6 +33,10 @@ The checked-in Supabase migration creates the persistent model and RLS policies.
 
 To activate the cloud path, create a Supabase project, apply `supabase/migrations/001_initial.sql`, deploy the `coach` function, then replace the local storage calls with a Supabase implementation of the same state operations. No production provider call was made in this deliverable because no Supabase project or LLM credential was provided.
 
+## Production roadmap
+
+See [`docs/IMPLEMENTATION_PLAN.md`](docs/IMPLEMENTATION_PLAN.md) for the 12-week production plan, architecture, phased deliverables, acceptance criteria, testing strategy and definition of production-ready.
+
 ## Catalogue notes
 
 Metadata was verified on 2026-12-27. Scores and estimated times are editorial judgements. Prices and access conditions can change. DORA links to its current metrics guide because guessed “core model” routes returned 404 during verification.
