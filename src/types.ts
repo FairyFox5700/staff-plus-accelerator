@@ -45,6 +45,7 @@ export interface EvaluationScore {
 
 export interface Evaluation {
   id: string
+  scenarioId?: string
   date: string
   title: string
   scores: EvaluationScore[]
@@ -60,11 +61,33 @@ export interface Achievement {
   date: string
 }
 
+export interface ScenarioProgress {
+  scenarioId: string
+  attempts: number
+  firstCompletedOn: string
+  lastCompletedOn: string
+  latestScore: number
+  bestScore: number
+}
+
+export interface ReviewItem {
+  scenarioId: string
+  /** Number of consecutive passed reviews, 0–4. Indexes the 1/3/7/16/35 day ladder. */
+  stage: number
+  dueOn: string
+  lapses: number
+  lastReviewedOn?: string
+}
+
 export interface AppState {
   skills: Skill[]
   resourceProgress: ResourceProgress[]
   evaluations: Evaluation[]
   achievements: Achievement[]
+  scenarioProgress: ScenarioProgress[]
+  reviewItems: ReviewItem[]
+  /** Demonstrated proficiency (0–5) per concept slug. Missing means never demonstrated. */
+  conceptScores: Record<string, number>
   weeklyUsed: number
   completedExercises: number
 }

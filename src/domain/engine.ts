@@ -1,4 +1,4 @@
-import type { Resource, ResourceProgress, Skill } from './types'
+import type { Resource, ResourceProgress, Skill } from '../types'
 
 export interface Recommendation {
   resource: Resource
@@ -14,7 +14,7 @@ export function recommendResources(
   resources: Resource[],
   progress: ResourceProgress[],
 ): Recommendation[] {
-  const demonstrated = skills.filter(s => s.demonstrated >= s.target && s.impact >= s.target - 0.4)
+  const demonstrated = skills.filter(isSkillDemonstrated)
   const gaps = [...skills]
     .filter(s => !demonstrated.some(d => d.id === s.id))
     .sort((a, b) => (b.target - b.score) - (a.target - a.score) || a.id.localeCompare(b.id))
@@ -67,4 +67,9 @@ export function evaluateResponse(response: string): { overall: number; scores: {
     scores,
     feedback: overall >= 4 ? 'Strong decision framing. Tighten the success threshold and decision date.' : 'Make the recommendation explicit, quantify value, compare alternatives, and name the stakeholders who must align.',
   }
+}
+
+/** Stop rule: a skill is demonstrated once practice meets target and workplace impact is within 0.4 of it. */
+export function isSkillDemonstrated(skill: Skill): boolean {
+  return skill.demonstrated >= skill.target && skill.impact >= skill.target - 0.4
 }

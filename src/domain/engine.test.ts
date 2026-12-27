@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { biggestGap, evaluateResponse, recommendResources } from './engine'
-import { resources, skills } from './data'
+import { resources, skills } from '../data'
 
 describe('resource recommendation engine', () => {
   it('finds the largest skill gap', () => expect(biggestGap(skills).id).toBe('business'))

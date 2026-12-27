@@ -1,5 +1,15 @@
 # Staff+ Accelerator — Production Implementation Plan
 
+## Implementation status
+
+The credential-free slice of Phases 0, 3 and 4 is implemented on `feature/production-foundation`. Phases 1, 2 and 5–7 need a Supabase project and an LLM provider and are **not started**; nothing here connects to either. Details: [`CURRICULUM.md`](CURRICULUM.md) and [`ARCHITECTURE.md`](ARCHITECTURE.md).
+
+| Phase | Status | Done | Not done |
+|---|---|---|---|
+| 0 Baseline and contracts | Mostly done | Pure `domain/` modules; Zod schema and versioned, quarantining local persistence; `DataPort`, `LlmPort`, `Clock`, id ports with local adapters; hash routing; error boundary; starter assets removed; five views preserved; unit and UI tests | Zod schemas for AI-generated payloads (no AI path exists); Supabase adapters |
+| 3 Business Impact curriculum | Content and validation done; review pending | 20 scenarios on one canonical schema (3/3/3/3/2/2/2/2), six-dimension rubrics with five anchors each, model answers, 3 retention questions each, workplace exercises, scenario library with filters and status | Staff+ reviewer approval (scenarios are `-draft`); “no model answer reaches the browser before submission” (answers are bundled client-side and only hidden in the UI) |
+| 4 Adaptive learning and spaced repetition | Core done | Gap- and concept-driven selection with stop rule and reasons; weekly plan capped at the 90-minute budget; 1/3/7/16/35 day reviews with lapse reset; due reviews capped at 10 minutes a week; no repeats unless due | Effective-proficiency recalculation of skill tracks; automatic weekly reset; resources targeted at weak concepts |
+
 ## 1. Objective
 
 Turn the existing static MVP into a secure, adaptive Staff/Principal Engineer coaching platform that improves demonstrated workplace capability—not content-consumption time.
