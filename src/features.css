@@ -108,3 +108,11 @@ main:focus,.phase-panel:focus,.compare-grid:focus{outline:none}
   .practice-top h1{font-size:32px}
 }
 @media(prefers-reduced-motion:reduce){.skip-link{transition:none}}
+
+/* Dialogs, keyboard focus and form labels */
+.resource-main h3 .resource-open{all:unset;cursor:pointer;font:inherit;color:inherit}
+.resource-main h3 .resource-open:hover{text-decoration:underline}
+.resource-open:focus-visible,.resource-modal .close:focus-visible{outline:2px solid var(--green);outline-offset:3px;border-radius:2px}
+.resource-modal .close{cursor:pointer;line-height:1;min-width:44px;min-height:44px;right:6px;top:4px}
+.field-label{display:block;margin-top:14px;font-size:11px;font-weight:700;letter-spacing:.4px;color:var(--ink)}
+.field-label+textarea{margin-top:6px}

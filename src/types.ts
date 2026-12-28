@@ -88,6 +88,11 @@ export interface AppState {
   reviewItems: ReviewItem[]
   /** Demonstrated proficiency (0–5) per concept slug. Missing means never demonstrated. */
   conceptScores: Record<string, number>
+  /** Minutes spent this week on scenarios and retention reviews, 0–90. */
   weeklyUsed: number
+  /** The part of `weeklyUsed` spent on retention reviews; the weekly plan caps these at 10 minutes. */
+  weeklyReviewMinutes: number
+  /** Monday (ISO date) of the week the weekly counters belong to. A later Monday resets them. */
+  weekStart: string
   completedExercises: number
 }

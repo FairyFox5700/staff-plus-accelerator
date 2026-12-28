@@ -4,6 +4,7 @@ import type { Selection } from '../../domain/selection'
 import type { WeeklyPlan } from '../../domain/planning'
 import { REVIEW_MINUTES } from '../../domain/planning'
 import { daysBetween } from '../../domain/srs'
+import { nextWeekStart } from '../../domain/week'
 import type { biggestGap, recommendResources } from '../../domain/engine'
 import type { AppState, Resource, View } from '../../types'
 import type { Route } from '../../app/route'
@@ -28,13 +29,22 @@ export function Dashboard({ state, today, gap, selection, plan, recommendations,
   const topic = scenario && topics.find(t => t.id === scenario.topicId)
   const isReview = selection?.kind === 'review'
   const minutes = scenario ? (isReview ? REVIEW_MINUTES : scenario.estimatedMinutes) : 0
+  const remaining = plan.remainingMinutes
+  const fits = minutes <= remaining
+  const resetLabel = dateLabel(nextWeekStart(today))
 
   return <section className="page dashboard-page">
     <div className="page-heading"><div><span className="eyebrow">{dateLabel(today)}</span><h1>Good evening, Iryna.</h1><p>Your highest-leverage move is to connect technical decisions to measurable business outcomes.</p></div><button className="outline-btn" onClick={() => go('progress')}>View progress <span aria-hidden="true">→</span></button></div>
     <div className="dashboard-grid">
       <section className="session-card dark-card" aria-label="Today’s session">
         <div className="card-kicker"><span>TODAY'S SESSION</span>{scenario && <span className="time-pill">{minutes} MIN</span>}</div>
-        {scenario && topic ? <>
+        {scenario && topic && !fits ? <>
+          <p className="session-number">{remaining === 0 ? 'WEEKLY BUDGET COMPLETE' : 'NEXT UP · WAITING FOR NEXT WEEK'}</p>
+          <h2>{remaining === 0 ? 'This week’s budget is complete.' : 'Not enough time left this week.'}</h2>
+          <p>{remaining === 0 ? 'You have used all 90 minutes this week.' : `“${scenario.title}” needs ${minutes} min and you have ${remaining} min left.`} Your weekly budget resets on {resetLabel}, and this will be waiting for you.</p>
+          <p className="session-why"><b>Why wait:</b> the 90-minute weekly cap keeps the habit sustainable. {plan.items.length ? 'Something shorter still fits; see this week’s plan below.' : 'Use the time to apply what you have learned at work and log the impact.'}</p>
+          <button className="primary-btn light" onClick={() => go('progress')}>Log workplace impact <span aria-hidden="true">→</span></button>
+        </> : scenario && topic ? <>
           <p className="session-number">{isReview ? 'RETENTION REVIEW' : `TOPIC ${topic.order} OF 8`} · {topic.title.toUpperCase()}</p>
           <h2>{scenario.title}</h2>
           <p>{isReview ? 'Recall the three key ideas from this scenario to keep them from fading.' : scenario.summary}</p>

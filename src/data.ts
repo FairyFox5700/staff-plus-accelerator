@@ -43,6 +43,8 @@ export const initialState: AppState = {
   // Prior evidence from the demo's last assessment: value was never quantified.
   conceptScores: { 'roi-reasoning': 1.5, 'baseline-cost': 1.5 },
   weeklyUsed: 35,
+  weeklyReviewMinutes: 0,
+  weekStart: '2026-12-21',
   completedExercises: 7,
   evaluations: [{ id:'eval-1', date:'2026-12-24', title:'Prioritising an AI routing investment', overall:3.1, summary:'Strong technical framing; business value and stakeholder plan need more precision.', scores:[{dimension:'Business understanding',score:2,evidence:'Focused on accuracy without quantifying value.'},{dimension:'Technical judgment',score:4,evidence:'Identified model and data-quality constraints.'},{dimension:'Communication',score:3,evidence:'Recommendation was present but not crisp.'}] }],
   achievements: [

@@ -2,6 +2,7 @@ import type { Scenario } from './curriculum'
 import type { EvaluationScore } from '../types'
 import type { AppState, ScenarioProgress } from '../types'
 import { REVIEW_MINUTES, WEEKLY_BUDGET_MINUTES } from './planning'
+import { MAX_ACHIEVEMENTS, MAX_EVALUATIONS, MAX_TEXT } from './limits'
 import { gradeRetention, recordReview, scheduleFirstReview } from './srs'
 
 const round1 = (n: number) => Math.round(n * 10) / 10
@@ -29,7 +30,8 @@ export function recordScenarioAttempt(state: AppState, scenario: Scenario, resul
 
   return {
     ...state,
-    evaluations: [{ id: evaluationId, scenarioId: scenario.id, date: today, title: scenario.title, overall: result.overall, summary: result.feedback, scores: result.scores }, ...state.evaluations],
+    // Newest first; once the history is full the oldest entries fall off so the state stays savable.
+    evaluations: [{ id: evaluationId, scenarioId: scenario.id, date: today, title: scenario.title, overall: result.overall, summary: result.feedback, scores: result.scores }, ...state.evaluations].slice(0, MAX_EVALUATIONS),
     scenarioProgress: [...state.scenarioProgress.filter(p => p.scenarioId !== scenario.id), progress],
     reviewItems: state.reviewItems.some(r => r.scenarioId === scenario.id) ? state.reviewItems : [...state.reviewItems, scheduleFirstReview(scenario.id, today)],
     conceptScores,
@@ -54,5 +56,13 @@ export function recordRetentionReview(state: AppState, scenario: Scenario, recal
     reviewItems: state.reviewItems.map(r => (r === item ? recordReview(item, gradeRetention(recalled), today) : r)),
     conceptScores,
     weeklyUsed: Math.min(WEEKLY_BUDGET_MINUTES, state.weeklyUsed + REVIEW_MINUTES),
+    weeklyReviewMinutes: Math.min(WEEKLY_BUDGET_MINUTES, state.weeklyReviewMinutes + REVIEW_MINUTES),
   }
+}
+
+/** Logs self-reported workplace impact. Blank evidence is ignored; text and history are kept within the stored bounds. */
+export function recordWorkplaceImpact(state: AppState, detail: string, today: string, id: string): AppState {
+  if (!detail.trim()) return state
+  const achievement = { id, type: 'impact' as const, title: 'Workplace application', detail: detail.slice(0, MAX_TEXT), date: today }
+  return { ...state, achievements: [achievement, ...state.achievements].slice(0, MAX_ACHIEVEMENTS) }
 }

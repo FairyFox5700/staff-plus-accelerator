@@ -93,4 +93,12 @@ describe('weekly plan', () => {
     expect(plan.items).toEqual([])
     expect(plan.remainingMinutes).toBe(0)
   })
+
+  it('counts review minutes already completed this week against the 10 minute review cap', () => {
+    const reviewState = { ...base, scenarioProgress: [done('s1'), done('s2'), done('s3')], reviewItems: [due('s1'), due('s2'), due('s3')] }
+    const reviews = (p: ReturnType<typeof buildWeeklyPlan>) => p.items.filter(i => i.kind === 'review').length
+    expect(reviews(buildWeeklyPlan(reviewState))).toBe(2)
+    expect(reviews(buildWeeklyPlan({ ...reviewState, usedMinutes: 5, usedReviewMinutes: 5 }))).toBe(1)
+    expect(reviews(buildWeeklyPlan({ ...reviewState, usedMinutes: 10, usedReviewMinutes: 10 }))).toBe(0)
+  })
 })

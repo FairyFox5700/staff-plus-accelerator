@@ -5,21 +5,21 @@ import { recordRetentionReview } from '../../domain/progress'
 import { REVIEW_MINUTES } from '../../domain/planning'
 import type { Scenario } from '../../domain/curriculum'
 import type { Route } from '../../app/route'
+import type { StateUpdate } from '../../app/useAppState'
 import type { AppState } from '../../types'
 
 interface ReviewProps {
   sections: ReactNode
   scenario: Scenario
-  state: AppState
   today: string
-  update: (next: AppState) => void
+  update: (change: StateUpdate) => AppState
   navigate: (route: Route) => void
 }
 
 interface Summary { passed: boolean; recalled: number; dueOn: string }
 
 /** Spaced-repetition recall check: the learner self-grades each question after seeing the answer. */
-export function RetentionReview({ sections, scenario, state, today, update, navigate }: ReviewProps) {
+export function RetentionReview({ sections, scenario, today, update, navigate }: ReviewProps) {
   const [revealed, setRevealed] = useState<Set<string>>(new Set())
   const [grades, setGrades] = useState<Record<string, boolean>>({})
   const [summary, setSummary] = useState<Summary | null>(null)
@@ -29,8 +29,7 @@ export function RetentionReview({ sections, scenario, state, today, update, navi
   const finish = () => {
     if (summary || !allGraded) return
     const recalled = questions.map(q => grades[q.id])
-    const next = recordRetentionReview(state, scenario, recalled, today)
-    update(next)
+    const next = update(current => recordRetentionReview(current, scenario, recalled, today))
     const item = next.reviewItems.find(r => r.scenarioId === scenario.id)
     setSummary({ passed: gradeRetention(recalled), recalled: recalled.filter(Boolean).length, dueOn: item?.dueOn ?? today })
   }

@@ -8,6 +8,8 @@ export const WEEKLY_REVIEW_CAP_MINUTES = 10
 export interface PlanInput extends Omit<SelectionInput, 'exclude'> {
   /** Minutes already spent this week. */
   usedMinutes: number
+  /** Minutes of `usedMinutes` that went on retention reviews; they count against the weekly review cap. */
+  usedReviewMinutes?: number
   /** Weekly budget; defaults to 90. */
   budgetMinutes?: number
 }
@@ -43,11 +45,12 @@ export function buildWeeklyPlan(input: PlanInput): WeeklyPlan {
   const items: PlanItem[] = []
   let planned = 0
   let reviewMinutes = 0
+  const priorReviewMinutes = clamp(input.usedReviewMinutes ?? 0)
 
   for (const pick of rankScenarios(input)) {
     const minutes = pick.kind === 'review' ? REVIEW_MINUTES : pick.scenario.estimatedMinutes
     if (planned + minutes > remainingMinutes) continue
-    if (pick.kind === 'review' && reviewMinutes + minutes > WEEKLY_REVIEW_CAP_MINUTES) continue
+    if (pick.kind === 'review' && priorReviewMinutes + reviewMinutes + minutes > WEEKLY_REVIEW_CAP_MINUTES) continue
     items.push({ kind: pick.kind, scenarioId: pick.scenario.id, title: pick.scenario.title, minutes, reason: pick.reason })
     planned += minutes
     if (pick.kind === 'review') reviewMinutes += minutes

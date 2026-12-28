@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest'
-import { recordRetentionReview, recordScenarioAttempt } from './progress'
+import { recordRetentionReview, recordScenarioAttempt, recordWorkplaceImpact } from './progress'
+import { MAX_ACHIEVEMENTS, MAX_EVALUATIONS, MAX_TEXT } from './limits'
+import { parseState } from './persistence'
 import { evaluateResponse } from './engine'
 import { initialState } from '../data'
 import { makeScenario } from '../test/fixtures'
@@ -63,6 +65,13 @@ describe('recording a retention review', () => {
     expect(concepts(next)['beta-concept']).toBeCloseTo(Math.max(0, (concepts(start)['beta-concept'] ?? 0) - 1))
   })
 
+  it('tracks review minutes in the weekly budget and in the weekly review total', () => {
+    const next = recordRetentionReview(start, scenario, [true, true, true], '2026-12-28')
+    expect(next.weeklyUsed).toBe(start.weeklyUsed + 5)
+    expect(next.weeklyReviewMinutes).toBe(start.weeklyReviewMinutes + 5)
+    expect(recordRetentionReview(next, scenario, [true, true, true], '2026-12-28').weeklyReviewMinutes).toBe(start.weeklyReviewMinutes + 10)
+  })
+
   it('adds five minutes to the weekly budget, capped at 90', () => {
     expect(recordRetentionReview(start, scenario, [true, true, true], '2026-12-28').weeklyUsed).toBe(start.weeklyUsed + 5)
     expect(recordRetentionReview({ ...start, weeklyUsed: 88 }, scenario, [true, true, true], '2026-12-28').weeklyUsed).toBe(90)
@@ -70,5 +79,44 @@ describe('recording a retention review', () => {
 
   it('ignores a review for a scenario with no schedule', () => {
     expect(recordRetentionReview(base, scenario, [true, true, true], '2026-12-28')).toBe(base)
+  })
+})
+
+describe('keeping history inside the persistence bounds', () => {
+  it('drops the oldest evaluations when a new attempt would exceed the history limit', () => {
+    const evaluation = (i: number) => ({ ...initialState.evaluations[0], id: `old-${i}` })
+    const full: AppState = { ...base, evaluations: Array.from({ length: MAX_EVALUATIONS }, (_, i) => evaluation(i)) }
+    const next = recordScenarioAttempt(full, scenario, result, '2026-12-27', 'newest')
+    expect(next.evaluations).toHaveLength(MAX_EVALUATIONS)
+    expect(next.evaluations[0].id).toBe('newest')
+    expect(next.evaluations.at(-1)?.id).toBe(`old-${MAX_EVALUATIONS - 2}`)
+    expect(parseState(next).ok).toBe(true)
+  })
+})
+
+describe('recording workplace impact', () => {
+  it('prepends an impact achievement dated today', () => {
+    const next = recordWorkplaceImpact(base, 'Secured budget for the routing experiment.', '2026-12-27', 'a-1')
+    expect(next.achievements[0]).toEqual({ id: 'a-1', type: 'impact', title: 'Workplace application', detail: 'Secured budget for the routing experiment.', date: '2026-12-27' })
+    expect(next.achievements.slice(1)).toEqual(base.achievements)
+  })
+
+  it('ignores blank evidence', () => {
+    expect(recordWorkplaceImpact(base, '   ', '2026-12-27', 'a-1')).toBe(base)
+  })
+
+  it('truncates an over-long entry to the stored limit so it can always be saved', () => {
+    const next = recordWorkplaceImpact(base, 'x'.repeat(MAX_TEXT + 500), '2026-12-27', 'a-1')
+    expect(next.achievements[0].detail).toHaveLength(MAX_TEXT)
+    expect(parseState(next).ok).toBe(true)
+  })
+
+  it('drops the oldest achievements once the history is full', () => {
+    const achievement = (i: number) => ({ ...initialState.achievements[0], id: `old-${i}` })
+    const full: AppState = { ...base, achievements: Array.from({ length: MAX_ACHIEVEMENTS }, (_, i) => achievement(i)) }
+    const next = recordWorkplaceImpact(full, 'One more result.', '2026-12-27', 'newest')
+    expect(next.achievements).toHaveLength(MAX_ACHIEVEMENTS)
+    expect(next.achievements[0].id).toBe('newest')
+    expect(next.achievements.some(a => a.id === `old-${MAX_ACHIEVEMENTS - 1}`)).toBe(false)
   })
 })

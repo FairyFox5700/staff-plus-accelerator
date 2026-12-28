@@ -51,7 +51,7 @@ interface AppProps {
 
 function App({ storage, clock = defaultClock }: AppProps) {
   const resolvedStorage = useMemo(() => storage ?? browserStorage(), [storage])
-  const { state, update, notice, dismissNotice } = useAppState(resolvedStorage, clock)
+  const { state, update, notice, dismissNotice, retryRecovery } = useAppState(resolvedStorage, clock)
   const { route, navigate } = useRoute()
   const view = route.view
   const today = clock.today()
@@ -67,7 +67,8 @@ function App({ storage, clock = defaultClock }: AppProps) {
   const recommendations = useMemo(() => recommendResources(state.skills, resources, state.resourceProgress), [state.skills, state.resourceProgress])
   const { skills, scenarioProgress, reviewItems, conceptScores, weeklyUsed } = state
   const selection = useMemo(() => selectNextScenario({ curriculum, skills, scenarioProgress, reviewItems, conceptScores, today }), [skills, scenarioProgress, reviewItems, conceptScores, today])
-  const plan = useMemo(() => buildWeeklyPlan({ curriculum, skills, scenarioProgress, reviewItems, conceptScores, today, usedMinutes: weeklyUsed }), [skills, scenarioProgress, reviewItems, conceptScores, today, weeklyUsed])
+  const { weeklyReviewMinutes } = state
+  const plan = useMemo(() => buildWeeklyPlan({ curriculum, skills, scenarioProgress, reviewItems, conceptScores, today, usedMinutes: weeklyUsed, usedReviewMinutes: weeklyReviewMinutes }), [skills, scenarioProgress, reviewItems, conceptScores, today, weeklyUsed, weeklyReviewMinutes])
   const services = useMemo(() => ({ clock, ids: evaluationIds, evaluator }), [clock])
   const go = (next: View) => navigate({ view: next })
 
@@ -85,13 +86,13 @@ function App({ storage, clock = defaultClock }: AppProps) {
     </aside>
     <main id="main-content" ref={mainRef} tabIndex={-1}>
       <header className="topbar"><div><span className="mobile-brand">S+</span><span className="eyebrow">STAFF+ DEVELOPMENT</span></div><div className="top-actions"><span className="week-dot"></span><span>{90 - state.weeklyUsed} min left</span><button aria-label="Notifications">○</button></div></header>
-      {notice && <div className="storage-notice" role="status"><span>{notice.message}</span><button className="text-btn" onClick={dismissNotice}>Dismiss</button></div>}
+      {notice && <div className="storage-notice" role="status"><span>{notice.message}</span>{notice.kind === 'recovery-held' ? <button className="text-btn" onClick={retryRecovery}>Try again</button> : <button className="text-btn" onClick={dismissNotice}>Dismiss</button>}</div>}
       <ErrorBoundary key={view}>
         {view === 'dashboard' && <Dashboard state={state} today={today} gap={gap} selection={selection} plan={plan} recommendations={recommendations} go={go} open={navigate} />}
         {view === 'learn' && <Learn recommendations={recommendations} selection={selection} go={go} />}
         {view === 'practice' && <Practice scenarioId={route.scenarioId} showLibrary={route.library} selection={selection} state={state} update={update} navigate={navigate} services={services} />}
         {view === 'resources' && <Resources state={state} update={update} />}
-        {view === 'progress' && <Progress state={state} update={update} />}
+        {view === 'progress' && <Progress state={state} today={today} update={update} />}
       </ErrorBoundary>
     </main>
     <nav className="mobile-nav" aria-label="Mobile navigation">{nav.map(item => navButton(item, true))}</nav>

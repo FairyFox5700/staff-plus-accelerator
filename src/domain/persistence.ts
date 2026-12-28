@@ -1,6 +1,8 @@
 import { z } from 'zod'
 import { initialState } from '../data'
 import type { AppState } from '../types'
+import { MAX_ACHIEVEMENTS, MAX_EVALUATIONS, MAX_TEXT, MAX_WEEKLY_MINUTES } from './limits'
+import { weekStartOf } from './week'
 
 export const STATE_VERSION = 2
 export const STATE_KEY = 'staffplus-accelerator:v2'
@@ -23,7 +25,7 @@ const isoDate = z.string().regex(/^\d{4}-\d{2}-\d{2}$/).refine(v => {
   return !Number.isNaN(parsed.getTime()) && parsed.toISOString().slice(0, 10) === v
 }, 'must be a real calendar date')
 const rating = z.number().min(0).max(5)
-const text = (max = 4000) => z.string().max(max)
+const text = (max = MAX_TEXT) => z.string().max(max)
 const unique = <T>(items: T[], key: (item: T) => string) => new Set(items.map(key)).size === items.length
 
 const skillSchema = z.object({
@@ -62,22 +64,54 @@ const reviewItemSchema = z.object({
 export const appStateSchema = z.object({
   skills: z.array(skillSchema).max(50),
   resourceProgress: z.array(resourceProgressSchema).max(500),
-  evaluations: z.array(evaluationSchema).max(2000),
-  achievements: z.array(achievementSchema).max(2000),
+  evaluations: z.array(evaluationSchema).max(MAX_EVALUATIONS),
+  achievements: z.array(achievementSchema).max(MAX_ACHIEVEMENTS),
   scenarioProgress: z.array(scenarioProgressSchema).max(500).refine(v => unique(v, p => p.scenarioId), 'duplicate scenario progress'),
   reviewItems: z.array(reviewItemSchema).max(500).refine(v => unique(v, r => r.scenarioId), 'duplicate review item'),
   conceptScores: z.record(z.string().regex(SLUG).max(80), rating),
-  weeklyUsed: z.number().int().min(0).max(90),
+  weeklyUsed: z.number().int().min(0).max(MAX_WEEKLY_MINUTES),
+  weeklyReviewMinutes: z.number().int().min(0).max(MAX_WEEKLY_MINUTES),
+  weekStart: isoDate,
   completedExercises: z.number().int().min(0).max(100_000),
 })
 
+/** Payloads written before week tracking lack these two fields; loading fills them in. */
+const storedStateSchema = appStateSchema.partial({ weeklyReviewMinutes: true, weekStart: true })
+
 export type ParseResult = { ok: true; state: AppState } | { ok: false; issues: string[] }
+
+const describeIssues = (error: z.ZodError) => error.issues.map(i => `${i.path.join('.') || '(root)'}: ${i.message}`)
 
 /** Validates untrusted data (parsed JSON, a future remote payload) against the persisted-state schema. */
 export function parseState(value: unknown): ParseResult {
   const result = appStateSchema.safeParse(value)
-  if (result.success) return { ok: true, state: result.data as AppState }
-  return { ok: false, issues: result.error.issues.map(i => `${i.path.join('.') || '(root)'}: ${i.message}`) }
+  return result.success ? { ok: true, state: result.data as AppState } : { ok: false, issues: describeIssues(result.error) }
+}
+
+type StoredParse = { ok: true; state: AppState; filledWeek: boolean } | { ok: false; issues: string[] }
+
+/** Like `parseState`, but accepts older payloads without week tracking, filling `weekStart` from `fallbackWeek`. */
+function parseStoredState(value: unknown, fallbackWeek: string): StoredParse {
+  const result = storedStateSchema.safeParse(value)
+  if (!result.success) return { ok: false, issues: describeIssues(result.error) }
+  const filledWeek = result.data.weekStart === undefined || result.data.weeklyReviewMinutes === undefined
+  const state = { ...result.data, weekStart: result.data.weekStart ?? fallbackWeek, weeklyReviewMinutes: result.data.weeklyReviewMinutes ?? 0 } as AppState
+  return { ok: true, state, filledWeek }
+}
+
+/**
+ * Brings history back inside the schema bounds so a long-running learner never hits a refused save:
+ * the oldest evaluations and achievements (the arrays are newest first) are dropped and over-long
+ * achievement text is truncated. Returns the same object when nothing needed trimming.
+ */
+export function fitToBounds(state: AppState): AppState {
+  const cut = (value: string, max: number) => (value.length > max ? value.slice(0, max) : value)
+  const evaluations = Array.isArray(state.evaluations) && state.evaluations.length > MAX_EVALUATIONS ? state.evaluations.slice(0, MAX_EVALUATIONS) : state.evaluations
+  let achievements = Array.isArray(state.achievements) && state.achievements.length > MAX_ACHIEVEMENTS ? state.achievements.slice(0, MAX_ACHIEVEMENTS) : state.achievements
+  if (Array.isArray(achievements) && achievements.some(a => typeof a?.title === 'string' && typeof a?.detail === 'string' && (a.title.length > 200 || a.detail.length > MAX_TEXT))) {
+    achievements = achievements.map(a => ({ ...a, title: cut(a.title, 200), detail: cut(a.detail, MAX_TEXT) }))
+  }
+  return evaluations === state.evaluations && achievements === state.achievements ? state : { ...state, evaluations, achievements }
 }
 
 export type LoadStatus = 'fresh' | 'loaded' | 'migrated' | 'recovered' | 'unavailable'
@@ -87,10 +121,27 @@ export interface LoadResult {
   status: LoadStatus
   /** Storage key holding the raw payload that failed validation, when one was set aside. */
   quarantineKey?: string
+  /**
+   * Set when the payload failed validation but could not be copied aside. The original is still in
+   * storage and must not be overwritten until `completeRecovery` succeeds.
+   */
+  recovery?: PendingRecovery
   issues?: string[]
 }
 
 type Clock = () => string
+
+export interface PendingRecovery {
+  raw: string
+  sourceKey: string
+}
+
+/** Monday of the week a save timestamp falls in, or undefined when it is not a usable ISO timestamp. */
+function weekOfTimestamp(value: unknown): string | undefined {
+  if (typeof value !== 'string') return undefined
+  const day = value.slice(0, 10)
+  return isoDate.safeParse(day).success ? weekStartOf(day) : undefined
+}
 
 function parseJson(raw: string): { ok: true; value: unknown } | { ok: false } {
   try { return { ok: true, value: JSON.parse(raw) } } catch { return { ok: false } }
@@ -105,7 +156,8 @@ function quarantine(storage: StorageLike, raw: string, sourceKey: string, now: C
   } catch {
     return undefined
   }
-  storage.removeItem(sourceKey)
+  // Only clear the source if it still holds this payload; a newer write must never be deleted.
+  try { if (storage.getItem(sourceKey) === raw) storage.removeItem(sourceKey) } catch { /* the copy exists; the source stays */ }
   const kept: string[] = []
   for (let i = 0; i < storage.length; i++) {
     const k = storage.key(i)
@@ -115,8 +167,14 @@ function quarantine(storage: StorageLike, raw: string, sourceKey: string, now: C
   return key
 }
 
+/** Retries setting a corrupt payload aside after an earlier attempt failed. Returns the quarantine key on success. */
+export function completeRecovery(storage: StorageLike, recovery: PendingRecovery, now: Clock): string | undefined {
+  return quarantine(storage, recovery.raw, recovery.sourceKey, now)
+}
+
 function recovered(storage: StorageLike, raw: string, sourceKey: string, now: Clock, fallback: AppState, issues: string[]): LoadResult {
-  return { state: fallback, status: 'recovered', quarantineKey: quarantine(storage, raw, sourceKey, now), issues }
+  const quarantineKey = quarantine(storage, raw, sourceKey, now)
+  return quarantineKey ? { state: fallback, status: 'recovered', quarantineKey, issues } : { state: fallback, status: 'recovered', recovery: { raw, sourceKey }, issues }
 }
 
 export function serializeState(state: AppState, now: Clock): string {
@@ -124,7 +182,7 @@ export function serializeState(state: AppState, now: Clock): string {
 }
 
 export function saveState(storage: StorageLike, state: AppState, now: Clock): { ok: true } | { ok: false; error: string } {
-  const checked = parseState(state)
+  const checked = parseState(fitToBounds(state))
   if (!checked.ok) return { ok: false, error: `Refusing to save invalid state: ${checked.issues[0]}` }
   try {
     storage.setItem(STATE_KEY, serializeState(checked.state, now))
@@ -152,22 +210,25 @@ export function loadState(storage: StorageLike, now: Clock, fallback: AppState =
   if (raw !== null) {
     const json = parseJson(raw)
     if (!json.ok) return recovered(storage, raw, STATE_KEY, now, fallback, ['Stored progress is not valid JSON.'])
-    const envelope = json.value as { version?: unknown; state?: unknown } | null
+    const envelope = json.value as { version?: unknown; savedAt?: unknown; state?: unknown } | null
     if (typeof envelope !== 'object' || envelope === null || typeof envelope.version !== 'number') {
       return recovered(storage, raw, STATE_KEY, now, fallback, ['Stored progress has no version.'])
     }
     if (envelope.version !== STATE_VERSION) {
       return recovered(storage, raw, STATE_KEY, now, fallback, [`Unsupported storage version ${envelope.version}.`])
     }
-    const parsed = parseState(envelope.state)
-    return parsed.ok ? { state: parsed.state, status: 'loaded' } : recovered(storage, raw, STATE_KEY, now, fallback, parsed.issues)
+    const parsed = parseStoredState(envelope.state, weekOfTimestamp(envelope.savedAt) ?? weekStartOf(now().slice(0, 10)))
+    if (!parsed.ok) return recovered(storage, raw, STATE_KEY, now, fallback, parsed.issues)
+    if (!parsed.filledWeek) return { state: parsed.state, status: 'loaded' }
+    saveState(storage, parsed.state, now)
+    return { state: parsed.state, status: 'migrated' }
   }
 
   if (legacyRaw !== null) {
     const json = parseJson(legacyRaw)
     const legacy = json.ok && typeof json.value === 'object' && json.value !== null && !Array.isArray(json.value) ? (json.value as Record<string, unknown>) : null
     if (!legacy) return recovered(storage, legacyRaw, LEGACY_STATE_KEY, now, fallback, ['Legacy progress is not a valid object.'])
-    const parsed = parseState({ scenarioProgress: [], reviewItems: [], conceptScores: {}, ...legacy })
+    const parsed = parseStoredState({ scenarioProgress: [], reviewItems: [], conceptScores: {}, ...legacy }, weekStartOf(now().slice(0, 10)))
     if (!parsed.ok) return recovered(storage, legacyRaw, LEGACY_STATE_KEY, now, fallback, parsed.issues)
     saveState(storage, parsed.state, now)
     return { state: parsed.state, status: 'migrated' }

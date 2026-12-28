@@ -8,6 +8,7 @@ import type { Scenario } from '../../domain/curriculum'
 import type { Route } from '../../app/route'
 import type { Clock, EvaluationOutcome, IdGenerator, LlmPort } from '../../ports'
 import type { AppState } from '../../types'
+import type { StateUpdate } from '../../app/useAppState'
 import { ScenarioLibrary } from './ScenarioLibrary'
 import { RetentionReview } from './RetentionReview'
 
@@ -22,7 +23,7 @@ interface PracticeProps {
   showLibrary?: boolean
   selection: Selection | null
   state: AppState
-  update: (next: AppState) => void
+  update: (change: StateUpdate) => AppState
   navigate: (route: Route) => void
   services: PracticeServices
 }
@@ -61,7 +62,7 @@ function SessionEntry(props: SessionProps) {
     return state.scenarioProgress.some(p => p.scenarioId === scenario.id) && state.reviewItems.some(r => r.scenarioId === scenario.id && r.dueOn <= today)
   })
   return reviewMode
-    ? <RetentionReview sections={props.sections} scenario={scenario} state={state} today={services.clock.today()} update={props.update} navigate={props.navigate} />
+    ? <RetentionReview sections={props.sections} scenario={scenario} today={services.clock.today()} update={props.update} navigate={props.navigate} />
     : <ScenarioSession {...props} />
 }
 
@@ -70,7 +71,7 @@ interface SessionProps {
   scenario: Scenario
   why?: string
   state: AppState
-  update: (next: AppState) => void
+  update: (change: StateUpdate) => AppState
   navigate: (route: Route) => void
   services: PracticeServices
 }
@@ -100,7 +101,8 @@ function ScenarioSession({ sections, scenario, why, state, update, navigate, ser
       const evaluated = await services.evaluator.evaluate({ scenario, response })
       setOutcome(evaluated)
       setPhase('evaluated')
-      update(recordScenarioAttempt(state, scenario, evaluated.result, services.clock.today(), services.ids.next()))
+      // Functional update: `state` was captured before the await and may be stale by now.
+      update(current => recordScenarioAttempt(current, scenario, evaluated.result, services.clock.today(), services.ids.next()))
     } finally {
       submitting.current = false
     }
@@ -113,7 +115,7 @@ function ScenarioSession({ sections, scenario, why, state, update, navigate, ser
 
   return <section className="page practice-page">
     {sections}
-    <div className="practice-top"><div><span className="eyebrow">DIRECTOR SIMULATION · {topic?.title.toUpperCase()}</span><h1>{scenario.title}</h1></div><div className="phase-track" aria-label="Progress through this scenario"><span className="done">Brief</span><span className={phase !== 'brief' ? 'done' : ''}>Your decision</span><span className={phase === 'evaluated' || phase === 'answer' ? 'done' : ''}>Assessment</span><span className={phase === 'answer' ? 'done' : ''}>Compare</span></div></div>
+    <div className="practice-top"><div><span className="eyebrow">DIRECTOR SIMULATION · {topic?.title.toUpperCase()}</span><h1>{scenario.title}</h1></div><div className="phase-track" role="group" aria-label="Progress through this scenario"><span className="done">Brief</span><span className={phase !== 'brief' ? 'done' : ''}>Your decision</span><span className={phase === 'evaluated' || phase === 'answer' ? 'done' : ''}>Assessment</span><span className={phase === 'answer' ? 'done' : ''}>Compare</span></div></div>
     {phase === 'brief' && <article className="scenario dark-card">
       <div className="card-kicker"><span>YOUR DIRECTOR ASKS</span><span><span className="time-pill">{scenario.estimatedMinutes} MIN</span> <span className="time-pill">{scenario.difficulty.toUpperCase()}</span></span></div>
       <blockquote>“{scenario.prompt}”</blockquote>
@@ -137,7 +139,7 @@ function ScenarioSession({ sections, scenario, why, state, update, navigate, ser
       })}</div>
       <p className="honesty-note">This zero-key demo uses transparent keyword and structure heuristics. It demonstrates the workflow—not a production-quality AI judgment.</p>
     </div>}
-    {phase === 'answer' && outcome && <div ref={compareRef} tabIndex={-1} className="compare-grid" aria-label="Your answer compared with the model answer">
+    {phase === 'answer' && outcome && <div ref={compareRef} tabIndex={-1} className="compare-grid" role="group" aria-label="Your answer compared with the model answer">
       <article className="panel"><span className="lesson-step">YOUR ANSWER</span><p className="response-copy">{response}</p></article>
       <article className="panel model-answer"><span className="lesson-step">MODEL ANSWER</span>
         <p><b>Recommendation:</b> {scenario.modelAnswer.recommendation}</p>
